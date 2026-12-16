@@ -10,11 +10,12 @@ on:
       - '*.md'
 
 jobs:
-  deploy:
+  build:
     permissions:
-      contents: write
-      pages: write
-      id-token: write
+      contents: read
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+      artifact: ${{ steps.pages.outputs.artifact }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -48,11 +49,48 @@ jobs:
       - name: Build Library and static website
         run: pnpm run publish
 
+      - name: Check Pages configuration
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          if [ "$enabled" = false ]; then
+            echo 'Site built. Pages is disabled in repository settings.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Upload artifact
+        if: steps.pages.outputs.enabled == 'true'
         uses: actions/upload-pages-artifact@v5
         with:
-          # Upload entire repository
+          name: ${{ steps.pages.outputs.artifact }}
           path: ./dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.enabled == 'true'
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for the uploaded Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+        run: |
+          for delay in 1 2 4 8 16; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT" --jq .total_count)
+            if [ "$count" = 1 ]; then exit 0; fi
+            sleep "$delay"
+          done
+          echo "::error::Expected one Pages artifact named $ARTIFACT"
+          exit 1
+
       - name: Deploy to GitHub Pages
-        id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
