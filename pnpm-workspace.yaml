@@ -11,3 +11,6 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - tiddlywiki-plugin-dev@0.5.12
+
+publicHoistPattern:
+  - '*eslint*'
