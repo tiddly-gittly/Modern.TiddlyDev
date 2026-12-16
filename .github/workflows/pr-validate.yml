@@ -51,9 +51,10 @@ jobs:
       - name: Install Dependencies
         run: pnpm install
 
-      - name: Install Playwright Browser
+      - name: Install Playwright system dependencies
         if: ${{ hashFiles('wiki/tiddlers/tests/playwright/**/*.ts') != '' }}
-        run: pnpm exec playwright install --with-deps chromium
+        timeout-minutes: 10
+        run: pnpm exec playwright install-deps chromium
 
       - name: Lint Code
         run: pnpm exec eslint ./src --max-warnings 0
